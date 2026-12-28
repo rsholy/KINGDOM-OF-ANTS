@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Kingdom of Ants 0.1</title>
+<title>Kingdom of Ants 0.2</title>
 <style>
 *{box-sizing:border-box;user-select:none}
 body{margin:0;overflow:hidden;background:#3b2618;color:#fff6e0;font:600 14px system-ui,sans-serif}
@@ -11,7 +11,7 @@ canvas{display:block;touch-action:none}
 .box{position:fixed;left:8px;right:8px;background:#2a190fee;border:2px solid #c9912f;border-radius:12px;padding:8px}
 #top{top:8px}#msg{top:76px}#warn{top:128px;background:#b3261e;display:none}
 #bar{bottom:8px;display:flex;gap:6px;flex-wrap:wrap}
-#panel{bottom:72px;display:none}
+#panel{bottom:72px;display:none}#pad{position:fixed;left:8px;bottom:76px;display:none;grid-template:repeat(3,50px)/repeat(3,50px);gap:3px}#pad button{touch-action:none;font-size:18px}
 button{flex:1;min-height:40px;border:0;border-radius:9px;background:#c9912f;color:#24150b;font-weight:800;padding:6px 10px}
 button.on{background:#fff2b0}
 .row{display:flex;align-items:center;gap:8px;margin:4px 0}.row span{flex:3}
@@ -26,15 +26,19 @@ button.on{background:#fff2b0}
 <div class="box" id="msg"></div>
 <div class="box" id="warn">⚠️ The queen is starving! Feed her now.</div>
 <div class="box" id="panel"></div>
-<div class="box" id="bar"><button id="bCol">Colony</button><button id="bDig">Dig mode</button><button id="bMe">Find me</button></div>
+<div class="box" id="bar"><button id="bCol">Colony</button><button id="bDig">Dig mode</button><button id="bRoom">Rooms</button><button id="bMe">My ant</button></div>
+<div id="pad"><i></i><button data-v="0,-1">▲</button><i></i><button data-v="-1,0">◀</button><i></i><button data-v="1,0">▶</button><i></i><button data-v="0,1">▼</button><i></i></div>
 <div id="menu"></div>
 <script>
 // Kingdom of Ants 0.1 (game.js)
-const W=30,H=40,T=32,SURF=7,DAY=600,KEY="kingdom_of_ants_01",BONUS="kingdom_of_ants_bonus";
+const W=44,H=56,T=32,SURF=9,DAY=600,KEY="kingdom_of_ants_02",BONUS="kingdom_of_ants_bonus";
 const SP={black:{n:"Black garden ant",d:"Eggs hatch faster. Weak fighter.",c:"#1b1b1f",speed:3,atk:.8,dig:1.6,hatch:18,egg:10},
 fire:{n:"Fire ant",d:"Strong fighter. Eats more. Can raise a second queen.",c:"#c43b1d",speed:3,atk:1.5,dig:1.6,hatch:30,egg:13},
 carp:{n:"Carpenter ant",d:"Digs twice as fast. Moves slowly.",c:"#5a3216",speed:2.3,atk:1,dig:.8,hatch:30,egg:10}};
-const FOOD={seed:[1,"#e8c766"],leaf:[2,"#7ddc5a"],sugar:[5,"#ffffff"]};
+const FOOD={seed:[1,"#e8c766"],leaf:[2,"#7ddc5a"],sugar:[5,"#ffffff"],stone:[0,"#9a9ca1"]};
+const BUG={aphid:{n:"Aphid",i:"🦗",need:1,reward:4,bite:0},mite:{n:"Mite",i:"🐞",need:1,reward:3,bite:3},spider:{n:"Small spider",i:"🕷️",need:2,reward:8,bite:7},beetle:{n:"Beetle",i:"🪲",need:4,reward:15,bite:10}};
+const ROOM={food:{n:"Food storage",w:5,h:4,c:"#f3c34f55"},nursery:{n:"Nursery",w:4,h:4,c:"#ff9ec455"},waste:{n:"Waste",w:3,h:3,c:"#4a5a2a88"}};
+let ctrl=null,held=null,roomMode=null,box=null,clock=0;
 const QUEEN={x:14,y:20},STORE={x:17,y:21};
 const $=id=>document.getElementById(id),cv=$("c"),g=cv.getContext("2d");
 let S=null,me,ants=[],cam={x:0,y:0},follow=true,digMode=false,panel="",target=null,send=2,last=0,saveT=0,drag=null;
@@ -45,7 +49,7 @@ const sp=()=>SP[S.sp];
 const rnd=n=>Math.floor(Math.random()*n);
 const i=(x,y)=>y*W+x;
 const near=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y)<=1.5;
-const ant=(x,y)=>({x,y,path:[],carry:null,job:"idle",work:0});
+const ant=(x,y)=>({x,y,path:[],carry:null,job:"idle",work:0,hp:100});
 
 function newColony(kind){
   const map=Array(W*H).fill(1);
@@ -55,13 +59,13 @@ function newColony(kind){
   }
   let bonus=0;try{bonus=+localStorage.getItem(BONUS)||0}catch(e){}
   S={sp:kind,map,food:[],store:{seed:bonus,leaf:0,sugar:0},fed:0,eggs:[],workers:0,jobs:{gather:0,feed:0,dig:0},marks:{},enemies:[],
-    time:0,starve:0,dead:0,heartUsed:false,princess:false,hatch:0,step:0,over:false};
-  for(let n=0;n<14;n++)addFood();
+    rooms:[],time:0,starve:0,dead:0,heartUsed:false,princess:false,hatch:0,step:0,over:false};
+  for(let n=0;n<32;n++)addFood();
   begin();
 }
 function begin(){
   me=ant(15,21);ants=[];for(let n=0;n<S.workers;n++)ants.push(ant(15,20));
-  follow=true;panel="";$("menu").style.display="none";$("panel").style.display="none";
+  ctrl=me;held=roomMode=box=null;follow=true;panel="";$("pad").style.display="grid";$("menu").style.display="none";$("panel").style.display="none";
   say(S.hatch<3?"You are inside an egg. Tap 3 times to hatch!":"Welcome back to your colony.");
 }
 function addFood(){
@@ -85,32 +89,44 @@ function path(from,goal,dig){
 const goTo=(a,t,dig)=>{const p=path(a,(x,y)=>x===t.x&&y===t.y,dig);if(p)a.path=p;return !!p;};
 function move(a,dt){
   const n=a.path[0];if(!n)return true;
-  if(S.map[i(n.x,n.y)]===1){a.work+=dt;if(a.work>=sp().dig){S.map[i(n.x,n.y)]=0;delete S.marks[i(n.x,n.y)];a.work=0;}return false;}
+  const v=S.map[i(n.x,n.y)];
+  if(v){a.work+=dt;if(a.work>=sp().dig*(v===2?3:1)){S.map[i(n.x,n.y)]=0;delete S.marks[i(n.x,n.y)];a.work=0;if(v===2)a.carry="stone";}return false;}
   const dx=n.x-a.x,dy=n.y-a.y,d=Math.hypot(dx,dy),s=sp().speed*dt;
-  if(dx||dy)a.angle=Math.atan2(dy,dx);
+  if(dx||dy){a.angle=Math.atan2(dy,dx);a.walk=(a.walk||0)+dt*18;}
   if(d<=s){a.x=n.x;a.y=n.y;a.path.shift();}else{a.x+=dx/d*s;a.y+=dy/d*s;}
   return !a.path.length;
 }
 function feed(kind){
+  if(kind==="stone")return;
   S.fed+=FOOD[kind][0];S.starve=0;
   while(S.fed>=sp().egg){S.fed-=sp().egg;S.eggs.push(sp().hatch);say("The queen laid an egg! 🥚");}
 }
 const takeStore=()=>{const k=["seed","leaf","sugar"].find(k=>S.store[k]>0);if(k)S.store[k]--;return k;};
+const room=t=>S.rooms.find(q=>q.type===t);
+const inRoom=(a,q)=>a.x>=q.x-.5&&a.x<q.x+q.w-.5&&a.y>=q.y-.5&&a.y<q.y+q.h-.5;
+const spot=()=>{const q=room("food");return q?{x:q.x+(q.w>>1),y:q.y+(q.h>>1)}:STORE;};
+const cap=()=>30+S.rooms.filter(q=>q.type==="food").reduce((n,q)=>n+q.w*q.h*3,0);
+function put(a){const s=S.store;if(s.seed+s.leaf+s.sugar>=cap()){say("Storage is full. Make a bigger food room.");return;}s[a.carry]++;a.carry=null;}
+function dropStone(a){
+  const q=room("waste"),t=q?{x:q.x+(q.w>>1),y:q.y+(q.h>>1)}:{x:Math.round(a.x),y:SURF-1};
+  if(q?inRoom(a,q):a.y<SURF)a.carry=null;else if(!a.path.length)goTo(a,t,true);
+}
 function pickUp(a){
   if(a.carry)return;
   const n=S.food.findIndex(f=>near(a,f)&&Math.round(a.y)===f.y);
   if(n>=0){a.carry=S.food[n].k;S.food.splice(n,1);if(a===me&&S.step===1){S.step=2;say("Got food! Tap the queen 👑 to feed her.");}}
 }
 function think(a){
-  if(a.job==="fight")return;
+  if(a.job==="fight"||a===ctrl)return;
   if(a.path.length)return;
+  if(a.carry==="stone")return dropStone(a);
   if(a.job==="gather"){
     pickUp(a);
-    if(a.carry){if(near(a,STORE)){S.store[a.carry]++;a.carry=null;}else goTo(a,STORE);}
+    if(a.carry){if(near(a,spot()))put(a);else goTo(a,spot());}
     else{const p=path(a,(x,y)=>S.food.some(f=>f.x===x&&f.y===y));if(p)a.path=p;}
   }else if(a.job==="feed"&&!S.dead){
     if(a.carry){if(near(a,QUEEN)){feed(a.carry);a.carry=null;}else goTo(a,QUEEN);}
-    else if(near(a,STORE))a.carry=takeStore()||null;else goTo(a,STORE);
+    else if(near(a,spot()))a.carry=takeStore()||null;else goTo(a,spot());
   }else if(a.job==="dig"){
     const marked=(x,y)=>[[0,1],[1,0],[-1,0],[0,-1]].find(([b,c])=>x+b>=0&&x+b<W&&S.marks[i(x+b,y+c)]);
     const p=path(a,marked);
@@ -120,12 +136,12 @@ function think(a){
 }
 function assign(){
   let n=0;const J=S.jobs;
-  for(const job of["gather","feed","dig"])for(let k=0;k<J[job]&&n<ants.length;k++,n++)if(ants[n].job!=="fight")ants[n].job=job;
-  for(;n<ants.length;n++)if(ants[n].job!=="fight")ants[n].job="idle";
+  for(const job of["gather","feed","dig"])for(let k=0;k<J[job]&&n<ants.length;k++,n++)if(ants[n].job!=="fight"&&ants[n]!==ctrl)ants[n].job=job;
+  for(;n<ants.length;n++)if(ants[n].job!=="fight"&&ants[n]!==ctrl)ants[n].job="idle";
 }
 function removeAnt(a){
   const n=ants.indexOf(a);if(n<0)return;
-  ants.splice(n,1);S.workers=ants.length;
+  ants.splice(n,1);if(a===ctrl){ctrl=me;follow=true;}S.workers=ants.length;
   const J=S.jobs;while(J.gather+J.feed+J.dig>ants.length)J[J.dig?"dig":J.feed?"feed":"gather"]--;
 }
 function queenDies(){
@@ -161,16 +177,32 @@ function update(dt){
   }else{
     S.starve+=dt;
     if(S.starve>=DAY*9){queenDies();if(!S)return;}
-    S.eggs=S.eggs.map(t=>t-dt).filter(t=>{if(t>0)return true;ants.push(ant(15,20));S.workers=ants.length;say("A worker hatched! Open Colony to give it a job.");return false;});
+    S.eggs=S.eggs.map(t=>t-dt*(room("nursery")?1.25:1)).filter(t=>{if(t>0)return true;ants.push(ant(15,20));S.workers=ants.length;say("A worker hatched! Open Colony to give it a job.");return false;});
   }
-  while(S.food.length<14&&Math.random()<dt/3)addFood();
-  if(S.enemies.length<2&&ants.length>=1&&Math.random()<dt/90){
-    const big=ants.length>=3&&Math.random()<.4;
-    S.enemies.push({x:rnd(W),y:1+rnd(SURF-2),big});
+  while(S.food.length<32&&Math.random()<dt/3)addFood();
+  clock+=dt;
+  if(S.enemies.length<6&&Math.random()<dt/12){
+    const q=Math.random(),type=ants.length<1||q<.35?"aphid":q<.65?"mite":q<.88||ants.length<3?"spider":"beetle";
+    S.enemies.push({x:rnd(W),y:1+rnd(SURF-2),type});
+  }
+  for(const e of S.enemies){
+    if(!(target&&target.e===e)&&Math.random()<dt){e.x=Math.max(0,Math.min(W-1,e.x+rnd(3)-1));e.y=Math.max(1,Math.min(SURF-2,e.y+rnd(3)-1));}
+    const bite=BUG[e.type].bite;
+    if(bite)for(const a of[me,...ants])if(near(a,e))a.hp-=bite*dt;
+  }
+  for(const a of[me,...ants])if(a.y>=SURF)a.hp=Math.min(100,a.hp+2*dt);
+  ants.filter(a=>a.hp<=0).forEach(a=>{removeAnt(a);say("A worker was killed.");});
+  if(me.hp<=0){Object.assign(me,ant(15,21));ctrl=me;follow=true;say("You were hurt and crawled home.");}
+  if(held&&!ctrl.path.length){
+    const x=Math.round(ctrl.x)+held[0],y=Math.round(ctrl.y)+held[1];
+    if(x>=0&&y>=0&&x<W&&y<H&&S.map[i(x,y)]!==2){ctrl.path=[{x,y}];follow=true;}
   }
   assign();
   for(const a of ants){think(a);move(a,dt);}
   move(me,dt);pickUp(me);
+  if(ctrl!==me)pickUp(ctrl);
+  if(ctrl.carry==="stone"&&ctrl.y<SURF)ctrl.carry=null;
+  else if(ctrl.carry&&ctrl.carry!=="stone"){if(near(ctrl,QUEEN)&&!S.dead){feed(ctrl.carry);ctrl.carry=null;}else if(near(ctrl,spot()))put(ctrl);}
   if(S.step===0&&me.y<SURF){S.step=1;say("You reached the surface! Tap food to collect it.");}
   fight(dt);
 }
@@ -185,13 +217,14 @@ function draw_panel(){
     if(S.dead)h+=`<div class="row"><button data-act="heart">💛 Golden heart: 100 seeds, 50 leaves, 20 sugar</button></div>`;
     P.innerHTML=h;
   }else{
-    const e=target.e,need=e.big?4:2,max=ants.length+1;send=Math.max(1,Math.min(send,max));
-    P.innerHTML=`<div>${e.big?"Beetle":"Small spider"}: needs ${need} strength. Yours: ${(send*sp().atk).toFixed(1)}</div><div class="row"><button data-act="less">−</button><span>Send ${send} (with you)</span><button data-act="more">+</button></div><div class="row"><button data-act="attack">Attack</button><button data-act="retreat">Cancel</button></div>`;
+    const e=target.e,need=BUG[e.type].need,max=ants.length+1;send=Math.max(1,Math.min(send,max));
+    P.innerHTML=`<div>${BUG[e.type].n}: needs ${need} strength. Yours: ${(send*sp().atk).toFixed(1)}</div><div class="row"><button data-act="less">−</button><span>Send ${send} (with you)</span><button data-act="more">+</button></div><div class="row"><button data-act="attack">Attack</button><button data-act="retreat">Cancel</button></div>`;
   }
 }
 $("panel").onclick=ev=>{
   const b=ev.target.closest("button");if(!b)return;
-  const{job,d,act}=b.dataset,J=S.jobs,s=S.store;
+  const{job,d,act,room:rm}=b.dataset,J=S.jobs,s=S.store;
+  if(rm){roomMode=rm;panel="";$("panel").style.display="none";say("Drag from one corner to the other.");return;}
   if(job){const free=ants.length-J.gather-J.feed-J.dig;if(+d>0?free>0:J[job]>0)J[job]+=+d;}
   if(act==="less")send--;if(act==="more")send++;
   if(act==="retreat"){target=null;panel="";}
@@ -202,72 +235,115 @@ $("panel").onclick=ev=>{
   }
   if(act==="attack"){
     const e=target.e,spot={x:e.x,y:e.y};
-    Object.assign(target,{on:true,me:true,need:e.big?4:2,reward:e.big?15:8,t:0});
+    Object.assign(target,{on:true,me:true,need:BUG[e.type].need,reward:BUG[e.type].reward,t:0});
     ants.slice(0,send-1).forEach(a=>{a.job="fight";goTo(a,spot);});goTo(me,spot,true);panel="";say("Attack!");
   }
   draw_panel();save();
 };
 $("bCol").onclick=()=>{if(S){if(target&&!target.on)target=null;openPanel("col");}};
 $("bDig").onclick=()=>{digMode=!digMode;$("bDig").classList.toggle("on",digMode);say(digMode?"Drag over soil to mark it for diggers.":"Tap to move. Drag to look around.");};
-$("bMe").onclick=()=>follow=true;
+$("bMe").onclick=()=>{if(!S)return;ctrl.path=[];ctrl=me;follow=true;};
+$("pad").onpointerdown=e=>{const v=e.target.dataset.v;if(v){e.preventDefault();held=v.split(",").map(Number);if(!S||S.hatch<3)held=null;}};
+addEventListener("pointerup",()=>held=null);addEventListener("pointercancel",()=>held=null);
+$("bRoom").onclick=()=>{
+  if(!S)return;panel="room";const P=$("panel");P.style.display="block";
+  P.innerHTML="Pick a room, then drag over dug ground.<div class='row'>"+Object.entries(ROOM).map(([k,q])=>`<button data-room="${k}">${q.n}<br>${q.w}×${q.h}+</button>`).join("")+"</div>";
+};
+function makeRoom(a,b){
+  const k=ROOM[roomMode],x=Math.min(a.x,b.x),y=Math.min(a.y,b.y),w=Math.abs(a.x-b.x)+1,h=Math.abs(a.y-b.y)+1;
+  if(!((w>=k.w&&h>=k.h)||(w>=k.h&&h>=k.w)))return say(`Too small. ${k.n} needs ${k.w}×${k.h}.`);
+  for(let Y=y;Y<y+h;Y++)for(let X=x;X<x+w;X++)if(Y<SURF||S.map[i(X,Y)]!==0)return say("Dig out the whole area first.");
+  if(S.rooms.some(q=>x<q.x+q.w&&q.x<x+w&&y<q.y+q.h&&q.y<y+h))return say("Rooms can't overlap.");
+  S.rooms.push({type:roomMode,x,y,w,h});say(k.n+" is ready!");roomMode=null;save();
+}
 const tileAt=e=>({x:Math.floor((e.clientX+cam.x)/T),y:Math.floor((e.clientY+cam.y)/T)});
-function mark(t){if(t.x>=0&&t.x<W&&t.y>=0&&t.y<H&&S.map[i(t.x,t.y)]===1){if(drag.value)S.marks[i(t.x,t.y)]=1;else delete S.marks[i(t.x,t.y)];}}
+function mark(t){if(t.x>=0&&t.x<W&&t.y>=0&&t.y<H&&S.map[i(t.x,t.y)]){if(drag.value)S.marks[i(t.x,t.y)]=1;else delete S.marks[i(t.x,t.y)];}}
 cv.onpointerdown=e=>{
   if(!S)return;
   if(S.hatch<3){S.hatch++;say(S.hatch<3?"Crack! Tap again.":"You hatched! Tap the grass above to dig to the surface.");return;}
   const t=tileAt(e);drag={x:e.clientX,y:e.clientY,moved:false,value:!S.marks[i(t.x,t.y)]};
+  if(roomMode){box=[t,t];return;}
   if(digMode)mark(t);
 };
 cv.onpointermove=e=>{
   if(!drag||!S)return;
+  if(roomMode){if(box)box[1]=tileAt(e);return;}
   if(digMode)return mark(tileAt(e));
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
   if(drag.moved||Math.hypot(dx,dy)>8){drag.moved=true;follow=false;cam.x-=dx;cam.y-=dy;drag.x=e.clientX;drag.y=e.clientY;}
 };
 cv.onpointerup=cv.onpointercancel=e=>{
-  const d=drag;drag=null;if(!d||d.moved||digMode||!S)return;
+  const d=drag;drag=null;
+  if(box){makeRoom(...box);box=null;return;}
+if(!d||d.moved||digMode||!S)return;
   const t=tileAt(e);if(t.x<0||t.y<0||t.x>=W||t.y>=H)return;
   const enemy=S.enemies.find(f=>near(f,t));
   if(enemy){target={e:enemy};panel="fight";draw_panel();return;}
   if(target&&target.on){ants.forEach(a=>a.job="idle");target=null;say("You retreated.");}
+  const pick=[me,...ants].find(a=>Math.abs(a.x-t.x)<.7&&Math.abs(a.y-t.y)<.7);
+  if(pick){if(ctrl!==pick){ctrl.path=[];ctrl=pick;pick.path=[];if(pick!==me)pick.job="manual";follow=true;say("Controlling this ant. Use the arrows.");return;}}
   follow=true;
   const at=k=>Math.abs(t.x-k.x)<=1&&Math.abs(t.y-k.y)<1;
   if(at(QUEEN)&&near(me,QUEEN)){
     const k=me.carry||takeStore();
     if(k&&!S.dead){me.carry=null;feed(k);if(S.step===2){S.step=3;say("The queen ate! 10 food makes an egg. Collect more.");}}else say("Nothing to feed her.");
-  }else if(at(STORE)&&near(me,STORE)&&me.carry){S.store[me.carry]++;me.carry=null;say("Food stored.");}
-  else if(!goTo(me,at(QUEEN)?QUEEN:at(STORE)?STORE:t,true))say("You can't get through stone.");
+  }else if(at(spot())&&near(me,spot())&&me.carry&&me.carry!=="stone"){put(me);say("Food stored.");}
+  else if(ctrl!==me){goTo(ctrl,t,true);}else if(!goTo(me,at(QUEEN)?QUEEN:at(STORE)?spot():t,true))say("You can't get through stone.");
 };
 function oval(x,y,rx,ry,c){g.fillStyle=c;g.beginPath();g.ellipse(x,y,rx,ry,0,0,7);g.fill();}
-function drawAnt(x,y,angle,color,s,carry){
-  g.save();g.translate((x+.5)*T,(y+.5)*T);g.rotate(angle||-1.57);g.scale(s,s);
-  g.strokeStyle=color;g.lineWidth=2;g.beginPath();
-  for(const k of[-5,0,5]){g.moveTo(k,-9);g.lineTo(0,0);g.lineTo(k,9);}g.stroke();
-  oval(-8,0,7,5,color);oval(1,0,4,3,color);oval(8,0,5,4,color);
-  if(carry)oval(15,0,4,4,FOOD[carry][1]);
+function drawAnt(x,y,angle,color,s,carry,walk,hp){
+  const px=(x+.5)*T,py=(y+.5)*T;
+  g.save();g.translate(px,py);g.rotate(angle??-1.57);g.scale(s,s);
+  oval(0,3,13,6,"#0003");
+  g.strokeStyle=color;g.lineWidth=1.6;g.beginPath();
+  [-4,0,4].forEach((k,n)=>{for(const q of[-1,1]){const step=Math.sin((walk||0)+n*2+q)*3;g.moveTo(k/2,0);g.lineTo(k+step,q*7);g.lineTo(k*2+step,q*11);}});
+  for(const q of[-1,1]){g.moveTo(10,q*2);g.lineTo(15,q*6);g.lineTo(19,q*5);}
+  g.stroke();
+  oval(-9,0,8,6,color);oval(0,0,4,3,color);oval(8,0,5,4.5,color);oval(-11,-2,3,2,"#fff3");oval(10,-2,1.2,1.2,"#fff");
+  if(carry)oval(16,0,4,4,FOOD[carry][1]);
   g.restore();
+  if(hp!==undefined){g.fillStyle="#0008";g.fillRect(px-11,py-18,22,4);g.fillStyle=hp>50?"#62d84e":hp>25?"#f5b83d":"#e5484d";g.fillRect(px-11,py-18,22*Math.max(0,hp)/100,4);}
+}
+function tile(base,dots,blade){
+  const c=document.createElement("canvas");c.width=c.height=T;const q=c.getContext("2d");if(!q)return c;
+  q.fillStyle=base;q.fillRect(0,0,T,T);
+  for(let n=0;n<22;n++){q.fillStyle=dots[n%dots.length];q.fillRect(rnd(T),rnd(T),blade?2:3,blade?5:2);}
+  return c;
+}
+const many=(...a)=>[0,1,2,3].map(()=>tile(...a));
+const GRASS=many("#6aa842",["#83c153","#558c33"],true),SOIL=many("#84552f",["#9a6a40","#6d4424","#754a28"]),FLOOR=many("#c59e70",["#d2ae82","#b48c5e"]);
+function stone(x,y){oval(x+16,y+19,14,11,"#0004");oval(x+16,y+16,13,11,"#7d8087");oval(x+13,y+12,7,5,"#a9acb3");}
+function food(f){
+  const x=(f.x+.5)*T,y=(f.y+.5)*T;
+  if(f.k==="sugar"){g.fillStyle="#fff";g.fillRect(x-6,y-6,12,12);g.fillStyle="#cfd8e6";g.fillRect(x-6,y+3,12,3);return;}
+  const leaf=f.k==="leaf";oval(x,y,leaf?10:6,leaf?6:4,leaf?"#3f9b35":"#e8c766");
+  g.strokeStyle=leaf?"#b6ec8f":"#a57f2e";g.lineWidth=1;g.beginPath();g.moveTo(x-6,y);g.lineTo(x+6,y);g.stroke();
 }
 const text=(s,x,y,size)=>{g.font=size+"px serif";g.textAlign="center";g.textBaseline="middle";g.fillText(s,(x+.5)*T,(y+.5)*T);};
 function draw(){
-  if(follow){cam.x=(me.x+.5)*T-cv.width/2;cam.y=(me.y+.5)*T-cv.height/2;}
+  if(follow){cam.x=(ctrl.x+.5)*T-cv.width/2;cam.y=(ctrl.y+.5)*T-cv.height/2;}
   cam.x=Math.max(0,Math.min(cam.x,W*T-cv.width));cam.y=Math.max(-190,Math.min(cam.y,H*T-cv.height+130));
   g.fillStyle="#3b2618";g.fillRect(0,0,cv.width,cv.height);
   g.save();g.translate(-cam.x,-cam.y);
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
     const v=S.map[i(x,y)];
-    g.fillStyle=y<SURF?((x+y)%2?"#6fae45":"#68a640"):v?((x*7+y*3)%5?"#8a5a34":"#825330"):"#c9a374";
-    g.fillRect(x*T,y*T,T,T);
-    if(v===2)oval(x*T+16,y*T+16,13,11,"#8d8f93");
+    const px=x*T-cam.x,py=y*T-cam.y;if(px<-T||py<-T||px>cv.width||py>cv.height)continue;
+    g.drawImage((y<SURF?GRASS:v?SOIL:FLOOR)[(x*7+y*13)%4],x*T,y*T);
+    if(v===2)stone(x*T,y*T);
     if(S.marks[i(x,y)]){g.fillStyle="#ffe45c77";g.fillRect(x*T+2,y*T+2,T-4,T-4);}
   }
-  for(const f of S.food)oval((f.x+.5)*T,(f.y+.5)*T,f.k==="leaf"?9:6,5,FOOD[f.k][1]);
-  text("📦",STORE.x,STORE.y,26);
-  if(!S.dead){drawAnt(QUEEN.x,QUEEN.y,3.14,sp().c,1.8);text("👑",QUEEN.x,QUEEN.y-1,20);}else text("🪦",QUEEN.x,QUEEN.y,30);
-  S.eggs.forEach((t,n)=>oval((12+n%6+.5)*T,(19.3+(n/6|0)%2*.4)*T,5,8,"#fff6e0"));
-  for(const e of S.enemies)text(e.big?"🪲":"🕷️",e.x,e.y,e.big?36:28);
-  for(const a of ants)drawAnt(a.x,a.y,a.angle,sp().c,.8,a.carry);
+  for(const q of S.rooms){g.fillStyle=ROOM[q.type].c;g.fillRect(q.x*T,q.y*T,q.w*T,q.h*T);g.fillStyle="#fff";text(ROOM[q.type].n,q.x+(q.w-1)/2,q.y,12);}
+  if(box){g.fillStyle="#fff4";g.fillRect(Math.min(box[0].x,box[1].x)*T,Math.min(box[0].y,box[1].y)*T,(Math.abs(box[0].x-box[1].x)+1)*T,(Math.abs(box[0].y-box[1].y)+1)*T);}
+  S.food.forEach(food);
+  text("📦",spot().x,spot().y,26);
+  if(!S.dead){drawAnt(QUEEN.x,QUEEN.y,3.14,sp().c,1.8,null,0);text("👑",QUEEN.x,QUEEN.y-1,20);}else text("🪦",QUEEN.x,QUEEN.y,30);
+  const nest=room("nursery")||{x:12,y:19};
+  S.eggs.forEach((t,n)=>oval((nest.x+n%4+.5)*T,(nest.y+.5+(n/4|0)%3*.6)*T,5,8,"#fff6e0"));
+  for(const e of S.enemies)text(BUG[e.type].i,e.x,e.y,e.type==="beetle"?36:e.type==="spider"?28:20);
+  if(ctrl){oval((ctrl.x+.5)*T,(ctrl.y+.5)*T,17,17,"#ffe45c66");}
+  for(const a of ants)drawAnt(a.x,a.y,a.angle,sp().c,.8,a.carry,a.walk,a.hp);
   if(S.hatch<3){oval((me.x+.5)*T,(me.y+.5)*T,14,19,"#fff6e0");text("⚡".repeat(S.hatch),me.x,me.y,12);}
-  else{oval((me.x+.5)*T,(me.y+.5)*T,15,15,"#ffe45c66");drawAnt(me.x,me.y,me.angle,sp().c,1.1,me.carry);}
+  else drawAnt(me.x,me.y,me.angle,sp().c,1.05,me.carry,me.walk,me.hp);
   g.restore();
 }
 function hud(){
