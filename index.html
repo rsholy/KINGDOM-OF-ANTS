@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Kingdom of Ants 0.2</title>
+<title>Kingdom of Ants 0.3</title>
 <style>
 *{box-sizing:border-box;user-select:none}
 body{margin:0;overflow:hidden;background:#3b2618;color:#fff6e0;font:600 14px system-ui,sans-serif}
 canvas{display:block;touch-action:none}
 .box{position:fixed;left:8px;right:8px;background:#2a190fee;border:2px solid #c9912f;border-radius:12px;padding:8px}
-#top{top:8px;display:flex;flex-wrap:wrap;gap:5px}#top b{background:#f1dfb4;color:#3a2412;border-radius:8px;padding:3px 8px}#mini{position:fixed;right:8px;top:136px;width:88px;height:112px;border:2px solid #c9912f;border-radius:8px}#msg{top:80px;right:108px}#warn{top:256px;background:#b3261e;display:none}
+#tut{top:136px;right:108px;display:none}#top{top:8px;display:flex;flex-wrap:wrap;gap:5px}#top b{background:#f1dfb4;color:#3a2412;border-radius:8px;padding:3px 8px}#mini{position:fixed;right:8px;top:136px;width:88px;height:112px;border:2px solid #c9912f;border-radius:8px}#msg{top:80px;right:108px}#warn{top:256px;background:#b3261e;display:none}
 #bar{bottom:8px;display:flex;gap:6px;flex-wrap:wrap}
 #panel{bottom:72px;display:none}#pad{position:fixed;left:8px;bottom:76px;display:none;grid-template:repeat(3,50px)/repeat(3,50px);gap:3px}#pad button{touch-action:none;font-size:18px}
 button{flex:1;min-height:40px;border:0;border-radius:9px;background:#c9912f;color:#24150b;font-weight:800;padding:6px 10px}
@@ -24,10 +24,12 @@ button.on{background:#fff2b0}
 <canvas id="c"></canvas><canvas id="mini" width="44" height="56"></canvas>
 <div class="box" id="top"></div>
 <div class="box" id="msg"></div>
+<div class="box" id="tut"><div id="tutText"></div><button id="skip">Skip tutorial</button></div>
 <div class="box" id="warn">⚠️ The queen is starving! Feed her now.</div>
 <div class="box" id="panel"></div>
 <div class="box" id="bar"><button id="bCol">Colony</button><button id="bDig">Dig mode</button><button id="bRoom">Rooms</button><button id="bMe">My ant</button></div>
 <div id="pad"><i></i><button data-v="0,-1">▲</button><i></i><button data-v="-1,0">◀</button><i></i><button data-v="1,0">▶</button><i></i><button data-v="0,1">▼</button><i></i></div>
+<button id="digBtn" style="position:fixed;right:8px;bottom:78px;display:none;min-height:56px;border:3px solid #fff2b0"></button>
 <div id="menu"></div>
 <script>
 // Kingdom of Ants 0.1 (game.js)
@@ -36,10 +38,12 @@ const SP={black:{n:"Black garden ant",d:"Eggs hatch faster. Weak fighter.",c:"#1
 fire:{n:"Fire ant",d:"Strong fighter. Eats more. Can raise a second queen.",c:"#c43b1d",speed:3,atk:1.5,dig:1.6,hatch:30,egg:13},
 carp:{n:"Carpenter ant",d:"Digs twice as fast. Moves slowly.",c:"#5a3216",speed:2.3,atk:1,dig:.8,hatch:30,egg:10}};
 const FOOD={seed:[1,"#e8c766"],leaf:[2,"#7ddc5a"],sugar:[5,"#ffffff"],stone:[0,"#9a9ca1"]};
-const BUG={aphid:{n:"Aphid",i:"🦗",need:1,reward:4,bite:0},mite:{n:"Mite",i:"🐞",need:1,reward:3,bite:3},spider:{n:"Small spider",i:"🕷️",need:2,reward:8,bite:7},beetle:{n:"Beetle",i:"🪲",need:4,reward:15,bite:10}};
-const ROOM={food:{n:"Food storage",w:5,h:4,c:"#f3c34f55"},nursery:{n:"Nursery",w:4,h:4,c:"#ff9ec455"},waste:{n:"Waste",w:3,h:3,c:"#4a5a2a88"}};
+const BUG={aphid:{n:"Aphid",i:"🦗",need:1,reward:4,bite:0,xp:10},mite:{n:"Mite",i:"🐞",need:1,reward:3,bite:3,xp:10},spider:{n:"Small spider",i:"🕷️",need:2,reward:8,bite:7,xp:25},beetle:{n:"Beetle",i:"🪲",need:4,reward:15,bite:10,xp:50}};
+const ROOM={food:{n:"Food storage",w:5,h:4,c:"#f3c34f55"},nursery:{n:"Nursery",w:4,h:4,c:"#ff9ec455"},waste:{n:"Waste",w:3,h:3,c:"#4a5a2a88"},queen:{n:"Queen chamber",w:6,h:5,c:"#b77cff44"}};
 let ctrl=null,held=null,roomMode=null,box=null,clock=0;
-const QUEEN={x:14,y:20},STORE={x:17,y:21};
+const QUEEN={x:14,y:20};
+const SHEET=typeof Image==="function"?new Image():{};SHEET.src="data:image/png;base64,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";
+const AREA={food:[19,19,5,4],nursery:[8,19,4,4],waste:[19,23,3,3]};
 const $=id=>document.getElementById(id),cv=$("c"),g=cv.getContext("2d");
 let S=null,me,ants=[],cam={x:0,y:0},follow=true,digMode=false,panel="",target=null,send=2,last=0,saveT=0,drag=null;
 const read=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
@@ -57,13 +61,15 @@ function newColony(kind){
     if(y<SURF||(x>=12&&x<=18&&y>=19&&y<=22))map[i(x,y)]=0;
     else if((x<12||x>18)&&Math.random()<.08)map[i(x,y)]=2;
   }
+  for(const[x,y,w,h]of Object.values(AREA))for(let Y=y;Y<y+h;Y++)for(let X=x;X<x+w;X++)map[i(X,Y)]=1;
   let bonus=0;try{bonus=+localStorage.getItem(BONUS)||0}catch(e){}
   S={sp:kind,map,food:[],store:{seed:bonus,leaf:0,sugar:0},fed:0,eggs:[],workers:0,jobs:{gather:0,feed:0,dig:0},marks:{},enemies:[],
-    rooms:[],time:0,starve:0,dead:0,heartUsed:false,princess:false,hatch:0,step:0,over:false};
+    rooms:[],xp:0,tut:0,tutV:1,time:0,starve:0,dead:0,heartUsed:false,princess:false,hatch:0,step:0,over:false};
   for(let n=0;n<32;n++)addFood();
   begin();
 }
 function begin(){
+  if(!S.tutV){S.tut=0;S.tutV=1;}S.xp=S.xp||0;placeQueen();
   me=ant(15,21);ants=[];for(let n=0;n<S.workers;n++)ants.push(ant(15,20));
   ctrl=me;held=roomMode=box=null;follow=true;panel="";$("pad").style.display="grid";$("menu").style.display="none";$("panel").style.display="none";
   say(S.hatch<3?"You are inside an egg. Tap 3 times to hatch!":"Welcome back to your colony.");
@@ -90,7 +96,7 @@ const goTo=(a,t,dig)=>{const p=path(a,(x,y)=>x===t.x&&y===t.y,dig);if(p)a.path=p
 function move(a,dt){
   const n=a.path[0];if(!n)return true;
   const v=S.map[i(n.x,n.y)];
-  if(v){a.work+=dt;if(a.work>=sp().dig*(v===2?3:1)){S.map[i(n.x,n.y)]=0;delete S.marks[i(n.x,n.y)];a.work=0;if(v===2)a.carry="stone";}return false;}
+  if(v){a.work+=dt;if(a.work>=sp().dig*(v===2?3:1)){S.map[i(n.x,n.y)]=0;delete S.marks[i(n.x,n.y)];a.work=0;S.xp+=v===2?3:1;if(v===2)a.carry="stone";}return false;}
   const dx=n.x-a.x,dy=n.y-a.y,d=Math.hypot(dx,dy),s=sp().speed*dt;
   if(dx||dy){a.angle=Math.atan2(dy,dx);a.walk=(a.walk||0)+dt*18;}
   if(d<=s){a.x=n.x;a.y=n.y;a.path.shift();}else{a.x+=dx/d*s;a.y+=dy/d*s;}
@@ -104,9 +110,17 @@ function feed(kind){
 const takeStore=()=>{const k=["seed","leaf","sugar"].find(k=>S.store[k]>0);if(k)S.store[k]--;return k;};
 const room=t=>S.rooms.find(q=>q.type===t);
 const inRoom=(a,q)=>a.x>=q.x-.5&&a.x<q.x+q.w-.5&&a.y>=q.y-.5&&a.y<q.y+q.h-.5;
-const spot=()=>{const q=room("food");return q?{x:q.x+(q.w>>1),y:q.y+(q.h>>1)}:STORE;};
-const cap=()=>30+S.rooms.filter(q=>q.type==="food").reduce((n,q)=>n+q.w*q.h*3,0);
-function put(a){const s=S.store;if(s.seed+s.leaf+s.sugar>=cap()){say("Storage is full. Make a bigger food room.");return;}s[a.carry]++;a.carry=null;}
+const spot=()=>{const q=room("food");return q?{x:q.x+(q.w>>1),y:q.y+(q.h>>1)}:null;};
+const cap=()=>S.rooms.filter(q=>q.type==="food").reduce((n,q)=>n+q.w*q.h*3,0);
+function put(a){const s=S.store;if(s.seed+s.leaf+s.sugar>=cap()){say(cap()?"Storage is full.":"Build a Food storage room first.");return;}s[a.carry]++;a.carry=null;}
+function placeQueen(){const q=S.rooms.find(q=>q.type==="queen");QUEEN.x=q?q.x+(q.w>>1):14;QUEEN.y=q?q.y+(q.h>>1):20;}
+function digNext(a){
+  const marked=(x,y)=>[[0,1],[1,0],[-1,0],[0,-1]].find(([b,c])=>x+b>=0&&x+b<W&&S.marks[i(x+b,y+c)]);
+  const p=path(a,marked);
+  if(p&&p.length)a.path=p;
+  else if(p){const x=Math.round(a.x),y=Math.round(a.y),[b,c]=marked(x,y);a.path=[{x:x+b,y:y+c}];}
+  return !!p;
+}
 function dropStone(a){
   const q=room("waste"),t=q?{x:q.x+(q.w>>1),y:q.y+(q.h>>1)}:{x:Math.round(a.x),y:SURF-1};
   if(q?inRoom(a,q):a.y<SURF)a.carry=null;else if(!a.path.length)goTo(a,t,true);
@@ -114,7 +128,7 @@ function dropStone(a){
 function pickUp(a){
   if(a.carry)return;
   const n=S.food.findIndex(f=>near(a,f)&&Math.round(a.y)===f.y);
-  if(n>=0){a.carry=S.food[n].k;S.food.splice(n,1);if(a===me&&S.step===1){S.step=2;say("Got food! Tap the queen 👑 to feed her.");}}
+  if(n>=0){a.carry=S.food[n].k;S.food.splice(n,1);S.xp++;if(a===me&&S.step===1){S.step=2;say("Got food! Tap the queen 👑 to feed her.");}}
 }
 function think(a){
   if(a.job==="fight"||a===ctrl)return;
@@ -122,17 +136,12 @@ function think(a){
   if(a.carry==="stone")return dropStone(a);
   if(a.job==="gather"){
     pickUp(a);
-    if(a.carry){if(near(a,spot()))put(a);else goTo(a,spot());}
+    if(a.carry){const t=spot()||QUEEN;if(near(a,t)){if(room("food"))put(a);else if(!S.dead){feed(a.carry);a.carry=null;}}else goTo(a,t);}
     else{const p=path(a,(x,y)=>S.food.some(f=>f.x===x&&f.y===y));if(p)a.path=p;}
   }else if(a.job==="feed"&&!S.dead){
     if(a.carry){if(near(a,QUEEN)){feed(a.carry);a.carry=null;}else goTo(a,QUEEN);}
-    else if(near(a,spot()))a.carry=takeStore()||null;else goTo(a,spot());
-  }else if(a.job==="dig"){
-    const marked=(x,y)=>[[0,1],[1,0],[-1,0],[0,-1]].find(([b,c])=>x+b>=0&&x+b<W&&S.marks[i(x+b,y+c)]);
-    const p=path(a,marked);
-    if(p&&p.length)a.path=p;
-    else if(p){const x=Math.round(a.x),y=Math.round(a.y),[b,c]=marked(x,y);a.path=[{x:x+b,y:y+c}];}
-  }
+    else if(spot()){if(near(a,spot()))a.carry=takeStore()||null;else goTo(a,spot());}
+  }else if(a.job==="dig")digNext(a);
 }
 function assign(){
   let n=0;const J=S.jobs;
@@ -162,7 +171,7 @@ function fight(dt){
   const power=team.length*sp().atk;f.t=(f.t||0)+dt;
   if(f.t<Math.max(2,f.need*3/power))return;
   if(power>=f.need){
-    S.store.seed+=f.reward;S.enemies.splice(S.enemies.indexOf(f.e),1);say("Victory! +"+f.reward+" seeds.");
+    S.store.seed+=f.reward;S.xp+=BUG[f.e.type].xp;S.enemies.splice(S.enemies.indexOf(f.e),1);say("Victory! +"+f.reward+" seeds.");
     if(power<f.need*2&&Math.random()<.5){const a=team.find(a=>a!==me);if(a)removeAnt(a);}
   }else{team.filter(a=>a!==me).forEach(removeAnt);say("Too few ants. The enemy won.");}
   ants.forEach(a=>a.job="idle");target=null;
@@ -175,9 +184,9 @@ function update(dt){
     if(ants.length&&Math.random()<dt/150)removeAnt(ants[ants.length-1]);
     if(S.dead>DAY*3)return gameOver();
   }else{
-    S.starve+=dt;
+    S.starve+=dt*(room("queen")?.75:1);
     if(S.starve>=DAY*9){queenDies();if(!S)return;}
-    S.eggs=S.eggs.map(t=>t-dt*(room("nursery")?1.25:1)).filter(t=>{if(t>0)return true;ants.push(ant(15,20));S.workers=ants.length;say("A worker hatched! Open Colony to give it a job.");return false;});
+    S.eggs=S.eggs.map(t=>t-dt*(room("nursery")?1.25:1)*(room("queen")?1.25:1)).filter(t=>{if(t>0)return true;ants.push(ant(QUEEN.x+1,QUEEN.y));S.workers=ants.length;say("A worker hatched! Open Colony to give it a job.");return false;});
   }
   while(S.food.length<32&&Math.random()<dt/3)addFood();
   clock+=dt;
@@ -195,14 +204,17 @@ function update(dt){
   if(me.hp<=0){Object.assign(me,ant(15,21));ctrl=me;follow=true;say("You were hurt and crawled home.");}
   if(held&&!ctrl.path.length){
     const x=Math.round(ctrl.x)+held[0],y=Math.round(ctrl.y)+held[1];
-    if(x>=0&&y>=0&&x<W&&y<H&&S.map[i(x,y)]!==2){ctrl.path=[{x,y}];follow=true;}
+    ctrl.angle=Math.atan2(held[1],held[0]);
+    if(x>=0&&y>=0&&x<W&&y<H&&!S.map[i(x,y)]){ctrl.path=[{x,y}];follow=true;}
   }
   assign();
   for(const a of ants){think(a);move(a,dt);}
   move(me,dt);pickUp(me);
   if(ctrl!==me)pickUp(ctrl);
   if(ctrl.carry==="stone"&&ctrl.y<SURF)ctrl.carry=null;
-  else if(ctrl.carry&&ctrl.carry!=="stone"){if(near(ctrl,QUEEN)&&!S.dead){feed(ctrl.carry);ctrl.carry=null;}else if(near(ctrl,spot()))put(ctrl);}
+  else if(ctrl.carry&&ctrl.carry!=="stone"){if(near(ctrl,QUEEN)&&!S.dead){feed(ctrl.carry);ctrl.carry=null;}else if(spot()&&inRoom(ctrl,room("food")))put(ctrl);}
+  if(ctrl.autodig&&!ctrl.path.length)ctrl.autodig=digNext(ctrl);
+  tutorial();
   if(S.step===0&&me.y<SURF){S.step=1;say("You reached the surface! Tap food to collect it.");}
   fight(dt);
 }
@@ -223,6 +235,7 @@ function draw_panel(){
 }
 $("panel").onclick=ev=>{
   const b=ev.target.closest("button");if(!b)return;
+  if(b.disabled)return;
   const{job,d,act,room:rm}=b.dataset,J=S.jobs,s=S.store;
   if(rm){roomMode=rm;panel="";$("panel").style.display="none";say("Drag from one corner to the other.");return;}
   if(job){const free=ants.length-J.gather-J.feed-J.dig;if(+d>0){
@@ -250,18 +263,18 @@ $("panel").onclick=ev=>{
 $("bCol").onclick=()=>{if(S){if(target&&!target.on)target=null;if(ctrl!==me){ctrl.path=[];ctrl.job="idle";ctrl=me;follow=true;}openPanel("col");}};
 $("bDig").onclick=()=>{digMode=!digMode;$("bDig").classList.toggle("on",digMode);say(digMode?"Drag over soil to mark it for diggers.":"Tap to move. Drag to look around.");};
 $("bMe").onclick=()=>{if(!S)return;ctrl.path=[];ctrl=me;follow=true;};
-$("pad").onpointerdown=e=>{const v=e.target.dataset.v;if(v){e.preventDefault();held=v.split(",").map(Number);if(!S||S.hatch<3)held=null;}};
+$("pad").onpointerdown=e=>{const v=e.target.dataset.v;if(v){e.preventDefault();held=v.split(",").map(Number);if(S)ctrl.autodig=false;if(!S||S.hatch<3)held=null;}};
 addEventListener("pointerup",()=>held=null);addEventListener("pointercancel",()=>held=null);
 $("bRoom").onclick=()=>{
   if(!S)return;panel="room";const P=$("panel");P.style.display="block";
-  P.innerHTML="Pick a room, then drag over dug ground.<div class='row'>"+Object.entries(ROOM).map(([k,q])=>`<button data-room="${k}">${q.n}<br>${q.w}×${q.h}+</button>`).join("")+"</div>";
+  P.innerHTML="Pick a room, then drag over dug ground.<div class='row'>"+Object.entries(ROOM).map(([k,q])=>`<button data-room="${k}" ${k==="queen"&&S.xp<300?"disabled":""}>${q.n}<br>${k==="queen"&&S.xp<300?"300 XP":q.w+"×"+q.h+"+"}</button>`).join("")+"</div>";
 };
 function makeRoom(a,b){
   const k=ROOM[roomMode],x=Math.min(a.x,b.x),y=Math.min(a.y,b.y),w=Math.abs(a.x-b.x)+1,h=Math.abs(a.y-b.y)+1;
   if(!((w>=k.w&&h>=k.h)||(w>=k.h&&h>=k.w)))return say(`Too small. ${k.n} needs ${k.w}×${k.h}.`);
   for(let Y=y;Y<y+h;Y++)for(let X=x;X<x+w;X++)if(Y<SURF||S.map[i(X,Y)]!==0)return say("Dig out the whole area first.");
   if(S.rooms.some(q=>x<q.x+q.w&&q.x<x+w&&y<q.y+q.h&&q.y<y+h))return say("Rooms can't overlap.");
-  S.rooms.push({type:roomMode,x,y,w,h});say(k.n+" is ready!");roomMode=null;save();
+  if(roomMode==="queen")S.rooms=S.rooms.filter(q=>q.type!=="queen");S.rooms.push({type:roomMode,x,y,w,h});placeQueen();say(k.n+" is ready!");roomMode=null;save();
 }
 const tileAt=e=>({x:Math.floor((e.clientX+cam.x)/T),y:Math.floor((e.clientY+cam.y)/T)});
 function mark(t){if(t.x>=0&&t.x<W&&t.y>=0&&t.y<H&&S.map[i(t.x,t.y)]){if(drag.value)S.marks[i(t.x,t.y)]=1;else delete S.marks[i(t.x,t.y)];}}
@@ -287,6 +300,9 @@ if(!d||d.moved||digMode||!S)return;
   const enemy=S.enemies.find(f=>near(f,t));
   if(enemy){target={e:enemy};panel="fight";draw_panel();return;}
   if(target&&target.on){ants.forEach(a=>a.job="idle");target=null;say("You retreated.");}
+  ctrl.autodig=false;
+  const n=i(t.x,t.y);
+  if(S.map[n]){if(S.marks[n])delete S.marks[n];else S.marks[n]=1;say("Selected. Press ⛏️ Dig to start.");return;}
   const pick=[me,...ants].find(a=>Math.abs(a.x-t.x)<.7&&Math.abs(a.y-t.y)<.7);
   if(pick){if(ctrl!==pick){ctrl.path=[];ctrl=pick;pick.path=[];if(pick!==me)pick.job="manual";follow=true;say("Controlling this ant. Use the arrows.");return;}}
   follow=true;
@@ -294,19 +310,23 @@ if(!d||d.moved||digMode||!S)return;
   if(at(QUEEN)&&near(me,QUEEN)){
     const k=me.carry||takeStore();
     if(k&&!S.dead){me.carry=null;feed(k);if(S.step===2){S.step=3;say("The queen ate! 10 food makes an egg. Collect more.");}}else say("Nothing to feed her.");
-  }else if(at(spot())&&near(me,spot())&&me.carry&&me.carry!=="stone"){put(me);say("Food stored.");}
-  else if(ctrl!==me){goTo(ctrl,t,true);}else if(!goTo(me,at(QUEEN)?QUEEN:at(STORE)?spot():t,true))say("You can't get through stone.");
+  }
+  else if(ctrl!==me){goTo(ctrl,t);}else if(!goTo(me,at(QUEEN)?QUEEN:at(STORE)?spot():t))say("Blocked. Select the soil and press Dig.");
 };
 function oval(x,y,rx,ry,c){g.fillStyle=c;g.beginPath();g.ellipse(x,y,rx,ry,0,0,7);g.fill();}
 function drawAnt(x,y,angle,color,s,carry,walk,hp){
   const px=(x+.5)*T,py=(y+.5)*T;
   g.save();g.translate(px,py);g.rotate(angle??-1.57);g.scale(s,s);
   oval(0,3,13,6,"#0003");
+  if(S.sp==="black"&&SHEET.complete&&SHEET.width){
+    g.rotate(1.5708);g.drawImage(SHEET,(walk?Math.floor(walk/3)%5:0)*48,0,48,66,-13,-18,26,36);g.rotate(-1.5708);
+  }else{
   g.strokeStyle=color;g.lineWidth=1.6;g.beginPath();
   [-4,0,4].forEach((k,n)=>{for(const q of[-1,1]){const step=Math.sin((walk||0)+n*2+q)*3;g.moveTo(k/2,0);g.lineTo(k+step,q*7);g.lineTo(k*2+step,q*11);}});
   for(const q of[-1,1]){g.moveTo(10,q*2);g.lineTo(15,q*6);g.lineTo(19,q*5);}
   g.stroke();
   oval(-9,0,8,6,color);oval(0,0,4,3,color);oval(8,0,5,4.5,color);oval(-11,-2,3,2,"#fff3");oval(10,-2,1.2,1.2,"#fff");
+  }
   if(carry)oval(16,0,4,4,FOOD[carry][1]);
   g.restore();
   if(hp!==undefined){g.fillStyle="#0008";g.fillRect(px-11,py-18,22,4);g.fillStyle=hp>50?"#62d84e":hp>25?"#f5b83d":"#e5484d";g.fillRect(px-11,py-18,22*Math.max(0,hp)/100,4);}
@@ -359,7 +379,8 @@ function draw(){
   for(const q of S.rooms){g.fillStyle=ROOM[q.type].c;g.fillRect(q.x*T,q.y*T,q.w*T,q.h*T);g.fillStyle="#fff";text(ROOM[q.type].n,q.x+(q.w-1)/2,q.y,12);}
   if(box){g.fillStyle="#fff4";g.fillRect(Math.min(box[0].x,box[1].x)*T,Math.min(box[0].y,box[1].y)*T,(Math.abs(box[0].x-box[1].x)+1)*T,(Math.abs(box[0].y-box[1].y)+1)*T);}
   S.food.forEach(food);
-  text("📦",spot().x,spot().y,26);
+  const fr=room("food");
+  if(fr){const all=Object.keys(S.store).flatMap(k=>Array(Math.min(S.store[k],60)).fill(k));all.slice(0,fr.w*fr.h).forEach((k,n)=>food({x:fr.x+n%fr.w,y:fr.y+Math.floor(n/fr.w),k}));}
   if(!S.dead){drawAnt(QUEEN.x,QUEEN.y,3.14,sp().c,1.8,null,0);text("👑",QUEEN.x,QUEEN.y-1,20);}else text("🪦",QUEEN.x,QUEEN.y,30);
   const nest=room("nursery")||{x:12,y:19};
   S.eggs.forEach((t,n)=>oval((nest.x+n%4+.5)*T,(nest.y+.5+(n/4|0)%3*.6)*T,5,8,"#fff6e0"));
@@ -368,19 +389,57 @@ function draw(){
   for(const a of ants){drawAnt(a.x,a.y,a.angle,sp().c,.8,a.carry,a.walk,a.hp);const icon={dig:"⛏️",gather:"🌾",feed:"👑"}[a.job];if(icon)text(icon,a.x+.35,a.y-.35,11);}
   if(S.hatch<3){oval((me.x+.5)*T,(me.y+.5)*T,14,19,"#fff6e0");text("⚡".repeat(S.hatch),me.x,me.y,12);}
   else drawAnt(me.x,me.y,me.angle,sp().c,1.05,me.carry,me.walk,me.hp);
+  const goal=tutGoal();
+  if(goal){const[x,y,w,h]=goal;g.strokeStyle="#fff";g.lineWidth=3;g.setLineDash([8,5]);g.strokeRect(x*T,y*T,w*T,h*T);g.setLineDash([]);text("👇",x+(w-1)/2,y-.9+Math.sin(Date.now()/200)*.15,26);}
   g.restore();
 }
+const TUT=[null,
+ ["Turn on Dig mode, drag up the outline to the grass, then press ⛏️ Dig.",()=>me.y<=SURF],
+ ["Carry food to the queen. 10 food = your first worker.",()=>ants.length>0],
+ ["Food room: select the outline in Dig mode, press ⛏️ Dig, then use Rooms → Food.",()=>!!room("food")],
+ ["Store food: set a worker to Gather, or carry food into the room.",()=>S.store.seed+S.store.leaf+S.store.sugar>0],
+ ["Nursery: dig the outline, then Rooms → Nursery. Eggs hatch faster.",()=>!!room("nursery")],
+ ["Waste room: dig the outline, then Rooms → Waste.",()=>!!room("waste")]];
+function ahead(){
+  const a=ctrl.angle??-1.5708,x=Math.round(ctrl.x+Math.cos(a)),y=Math.round(ctrl.y+Math.sin(a));
+  return x>=0&&y>=0&&x<W&&y<H&&S.map[i(x,y)]?i(x,y):null;
+}
+function digButton(){
+  const b=$("digBtn"),count=Object.keys(S.marks).length;
+  const show=S.hatch>=3&&!ctrl.autodig&&$("panel").style.display!=="block"&&(count||ahead()!==null);
+  b.style.display=show?"block":"none";
+  const label=count?"⛏️ Dig selected ("+count+")":"⛏️ Dig";
+  if(show&&b.textContent!==label)b.textContent=label;
+}
+$("digBtn").onclick=()=>{
+  if(!S)return;
+  if(!Object.keys(S.marks).length){const n=ahead();if(n===null)return;S.marks[n]=1;}
+  digMode=false;$("bDig").classList.toggle("on",false);
+  ctrl.path=[];ctrl.autodig=digNext(ctrl);follow=true;
+  say(ctrl.autodig?"Digging...":"Can't reach it. Select blocks next to your tunnel.");
+};
+function tutorial(){
+  if(S.tut===0&&S.hatch>=3)S.tut=1;
+  if(S.tut>0&&TUT[S.tut][1]()){S.tut++;if(S.tut>=TUT.length){S.tut=-1;say("Tutorial complete! Earn 300 XP for a queen chamber.");}save();}
+}
+function tutGoal(){
+  if(S.tut===1)return[15,SURF,1,19-SURF];
+  if(S.tut===2){if(me.carry)return[QUEEN.x,QUEEN.y,1,1];const f=S.food[0];return me.y<SURF&&f?[f.x,f.y,1,1]:null;}
+  return AREA[{3:"food",5:"nursery",6:"waste"}[S.tut]]||null;
+}
+$("skip").onclick=()=>{if(S){S.tut=-1;save();}};
 function hud(){
   const s=S.store,hp=S.dead?0:Math.ceil(100*(1-S.starve/(DAY*9)));
-  $("top").innerHTML=[`☀️ Day ${1+Math.floor(S.time/DAY)}`,`🐜 ${ants.length}`,`👑 ${hp}%`,`🥚 ${S.fed}/${sp().egg}`,`🌾 ${s.seed}`,`🍃 ${s.leaf}`,`🍬 ${s.sugar}`].map(t=>`<b>${t}</b>`).join("");
-  minimap();
+  $("top").innerHTML=[`☀️ Day ${1+Math.floor(S.time/DAY)}`,`🐜 ${ants.length}`,`👑 ${hp}%`,`🥚 ${S.fed}/${sp().egg}`,`🌾 ${s.seed}`,`🍃 ${s.leaf}`,`🍬 ${s.sugar}`,`⭐ ${S.xp} XP`].map(t=>`<b>${t}</b>`).join("");
+  minimap();digButton();
+  $("tut").style.display=S.tut>0?"block":"none";if(S.tut>0&&$("tutText").textContent!==TUT[S.tut][0])$("tutText").textContent=TUT[S.tut][0];
   $("pad").style.display=$("panel").style.display==="block"?"none":"grid";
   const late=S.starve-DAY*7;
   $("warn").style.display=!S.dead&&late>=0&&late%600<60?"block":"none";
 }
 function menu(note){
   const m=$("menu");m.style.display="flex";
-  m.innerHTML=`<h1>Kingdom of Ants</h1><small>version 0.2.2</small><div>${note||"Choose your ant"}</div>`+(read(KEY)?`<button data-k="continue">Continue colony</button>`:"")+
+  m.innerHTML=`<h1>Kingdom of Ants</h1><small>version 0.3.1</small><div>${note||"Choose your ant"}</div>`+(read(KEY)?`<button data-k="continue">Continue colony</button>`:"")+
     Object.entries(SP).map(([k,v])=>`<button data-k="${k}">${v.n}<br><small>${v.d}</small></button>`).join("");
 }
 $("menu").onclick=e=>{
@@ -397,3 +456,4 @@ function loop(now){
 menu();requestAnimationFrame(loop);
 </script>
 </body>
+</html>
