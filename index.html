@@ -9,7 +9,7 @@
 body{margin:0;overflow:hidden;background:#3b2618;color:#fff6e0;font:600 14px system-ui,sans-serif}
 canvas{display:block;touch-action:none}
 .box{position:fixed;left:8px;right:8px;background:#2a190fee;border:2px solid #c9912f;border-radius:12px;padding:8px}
-#top{top:8px}#msg{top:76px}#warn{top:128px;background:#b3261e;display:none}
+#top{top:8px;display:flex;flex-wrap:wrap;gap:5px}#top b{background:#f1dfb4;color:#3a2412;border-radius:8px;padding:3px 8px}#mini{position:fixed;right:8px;top:136px;width:88px;height:112px;border:2px solid #c9912f;border-radius:8px}#msg{top:80px;right:108px}#warn{top:256px;background:#b3261e;display:none}
 #bar{bottom:8px;display:flex;gap:6px;flex-wrap:wrap}
 #panel{bottom:72px;display:none}#pad{position:fixed;left:8px;bottom:76px;display:none;grid-template:repeat(3,50px)/repeat(3,50px);gap:3px}#pad button{touch-action:none;font-size:18px}
 button{flex:1;min-height:40px;border:0;border-radius:9px;background:#c9912f;color:#24150b;font-weight:800;padding:6px 10px}
@@ -21,7 +21,7 @@ button.on{background:#fff2b0}
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
+<canvas id="c"></canvas><canvas id="mini" width="44" height="56"></canvas>
 <div class="box" id="top"></div>
 <div class="box" id="msg"></div>
 <div class="box" id="warn">⚠️ The queen is starving! Feed her now.</div>
@@ -211,7 +211,7 @@ function draw_panel(){
   const P=$("panel");P.style.display=panel?"block":"none";if(!panel||!S)return;
   if(panel==="col"){
     const J=S.jobs;
-    let h=`<div>Workers ${ants.length}, idle ${ants.length-J.gather-J.feed-J.dig}. Goal: 10</div>`;
+    let h=`<div>Workers ${ants.length}, idle ${ants.length-J.gather-J.feed-J.dig}. Soil marked: ${Object.keys(S.marks).length}</div>`;
     for(const[k,n]of[["gather","Gather food"],["feed","Feed queen"],["dig","Dig"]])h+=`<div class="row"><span>${n}: ${J[k]}</span><button data-job="${k}" data-d="-1">−</button><button data-job="${k}" data-d="1">+</button></div>`;
     if(S.sp==="fire"&&!S.princess)h+=`<div class="row"><button data-act="princess">Raise second queen (40 seeds)</button></div>`;
     if(S.dead)h+=`<div class="row"><button data-act="heart">💛 Golden heart: 100 seeds, 50 leaves, 20 sugar</button></div>`;
@@ -225,7 +225,14 @@ $("panel").onclick=ev=>{
   const b=ev.target.closest("button");if(!b)return;
   const{job,d,act,room:rm}=b.dataset,J=S.jobs,s=S.store;
   if(rm){roomMode=rm;panel="";$("panel").style.display="none";say("Drag from one corner to the other.");return;}
-  if(job){const free=ants.length-J.gather-J.feed-J.dig;if(+d>0?free>0:J[job]>0)J[job]+=+d;}
+  if(job){const free=ants.length-J.gather-J.feed-J.dig;if(+d>0){
+    if(free<=0){const other=["gather","feed","dig"].find(k=>k!==job&&J[k]>0);if(other)J[other]--;}
+    if(J.gather+J.feed+J.dig<ants.length){J[job]++;ants.forEach(a=>{if(a.job!=="fight")a.path=[];});}
+    else say("No worker yet. Feed the queen to hatch one.");
+    assign();
+    if(job==="dig"&&!Object.keys(S.marks).length)say("Now use Dig mode to mark soil.");
+    if(job==="gather"&&!path(QUEEN,(x,y)=>y<SURF))say("Dig a tunnel to the surface first.");
+  }else if(J[job]>0){J[job]--;assign();}}
   if(act==="less")send--;if(act==="more")send++;
   if(act==="retreat"){target=null;panel="";}
   if(act==="princess"){if(s.seed>=40){s.seed-=40;S.princess=true;say("A princess is ready.");}else say("You need 40 stored seeds.");}
@@ -240,7 +247,7 @@ $("panel").onclick=ev=>{
   }
   draw_panel();save();
 };
-$("bCol").onclick=()=>{if(S){if(target&&!target.on)target=null;openPanel("col");}};
+$("bCol").onclick=()=>{if(S){if(target&&!target.on)target=null;if(ctrl!==me){ctrl.path=[];ctrl.job="idle";ctrl=me;follow=true;}openPanel("col");}};
 $("bDig").onclick=()=>{digMode=!digMode;$("bDig").classList.toggle("on",digMode);say(digMode?"Drag over soil to mark it for diggers.":"Tap to move. Drag to look around.");};
 $("bMe").onclick=()=>{if(!S)return;ctrl.path=[];ctrl=me;follow=true;};
 $("pad").onpointerdown=e=>{const v=e.target.dataset.v;if(v){e.preventDefault();held=v.split(",").map(Number);if(!S||S.hatch<3)held=null;}};
@@ -307,11 +314,27 @@ function drawAnt(x,y,angle,color,s,carry,walk,hp){
 function tile(base,dots,blade){
   const c=document.createElement("canvas");c.width=c.height=T;const q=c.getContext("2d");if(!q)return c;
   q.fillStyle=base;q.fillRect(0,0,T,T);
-  for(let n=0;n<22;n++){q.fillStyle=dots[n%dots.length];q.fillRect(rnd(T),rnd(T),blade?2:3,blade?5:2);}
+  if(!blade)for(let n=0;n<9;n++){const x=4+rnd(T-8),y=4+rnd(T-8),w=3+rnd(4);for(const[dy,col]of[[1.5,"#0003"],[0,dots[n%dots.length]]]){q.fillStyle=col;q.beginPath();q.ellipse(x,y+dy,w,w*.7,0,0,7);q.fill();}}
+  for(let n=0;n<(blade?22:8);n++){q.fillStyle=dots[n%dots.length];q.fillRect(rnd(T),rnd(T),blade?2:3,blade?5:2);}
   return c;
 }
 const many=(...a)=>[0,1,2,3].map(()=>tile(...a));
 const GRASS=many("#6aa842",["#83c153","#558c33"],true),SOIL=many("#84552f",["#9a6a40","#6d4424","#754a28"]),FLOOR=many("#c59e70",["#d2ae82","#b48c5e"]);
+// rounded soil lumps and shadow along tunnel walls
+function edges(x,y){
+  for(const[a,b]of[[0,-1],[0,1],[-1,0],[1,0]]){
+    if(S.map[i(x+a,y+b)]!==1)continue;
+    const cx=x*T+16+a*16,cy=y*T+16+b*16;
+    g.fillStyle="#0000002e";g.fillRect(cx-(a?(a>0?7:0):16),cy-(b?(b>0?7:0):16),a?7:T,b?7:T);
+    for(let k=-12;k<=12;k+=8)oval(cx+(b?k:0),cy+(a?k:0),5,5,"#6b4222");
+  }
+}
+function minimap(){
+  const m=$("mini").getContext("2d");
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const v=S.map[i(x,y)];m.fillStyle=y<SURF?"#6aa842":v===2?"#888":v?"#6d4424":"#e6c48f";m.fillRect(x,y,1,1);}
+  const dot=(a,c)=>{m.fillStyle=c;m.fillRect(a.x-1,a.y-1,3,3);};
+  dot(QUEEN,"#ffd21f");S.enemies.forEach(e=>dot(e,"#ff3b30"));dot(ctrl,"#fff");
+}
 function stone(x,y){oval(x+16,y+19,14,11,"#0004");oval(x+16,y+16,13,11,"#7d8087");oval(x+13,y+12,7,5,"#a9acb3");}
 function food(f){
   const x=(f.x+.5)*T,y=(f.y+.5)*T;
@@ -328,7 +351,8 @@ function draw(){
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
     const v=S.map[i(x,y)];
     const px=x*T-cam.x,py=y*T-cam.y;if(px<-T||py<-T||px>cv.width||py>cv.height)continue;
-    g.drawImage((y<SURF?GRASS:v?SOIL:FLOOR)[(x*7+y*13)%4],x*T,y*T);
+    g.drawImage((y<SURF?GRASS:v?SOIL:FLOOR)[((x*374761+y*668265)^(x*y*2246))&3],x*T,y*T);
+    if(!v&&y>=SURF)edges(x,y);
     if(v===2)stone(x*T,y*T);
     if(S.marks[i(x,y)]){g.fillStyle="#ffe45c77";g.fillRect(x*T+2,y*T+2,T-4,T-4);}
   }
@@ -341,20 +365,22 @@ function draw(){
   S.eggs.forEach((t,n)=>oval((nest.x+n%4+.5)*T,(nest.y+.5+(n/4|0)%3*.6)*T,5,8,"#fff6e0"));
   for(const e of S.enemies)text(BUG[e.type].i,e.x,e.y,e.type==="beetle"?36:e.type==="spider"?28:20);
   if(ctrl){oval((ctrl.x+.5)*T,(ctrl.y+.5)*T,17,17,"#ffe45c66");}
-  for(const a of ants)drawAnt(a.x,a.y,a.angle,sp().c,.8,a.carry,a.walk,a.hp);
+  for(const a of ants){drawAnt(a.x,a.y,a.angle,sp().c,.8,a.carry,a.walk,a.hp);const icon={dig:"⛏️",gather:"🌾",feed:"👑"}[a.job];if(icon)text(icon,a.x+.35,a.y-.35,11);}
   if(S.hatch<3){oval((me.x+.5)*T,(me.y+.5)*T,14,19,"#fff6e0");text("⚡".repeat(S.hatch),me.x,me.y,12);}
   else drawAnt(me.x,me.y,me.angle,sp().c,1.05,me.carry,me.walk,me.hp);
   g.restore();
 }
 function hud(){
   const s=S.store,hp=S.dead?0:Math.ceil(100*(1-S.starve/(DAY*9)));
-  $("top").innerHTML=`Day ${1+Math.floor(S.time/DAY)} &nbsp; 🐜 ${ants.length} &nbsp; 👑 ${hp}% &nbsp; 🥚 ${S.fed}/${sp().egg}<br>Stored: seeds ${s.seed}, leaves ${s.leaf}, sugar ${s.sugar}`;
+  $("top").innerHTML=[`☀️ Day ${1+Math.floor(S.time/DAY)}`,`🐜 ${ants.length}`,`👑 ${hp}%`,`🥚 ${S.fed}/${sp().egg}`,`🌾 ${s.seed}`,`🍃 ${s.leaf}`,`🍬 ${s.sugar}`].map(t=>`<b>${t}</b>`).join("");
+  minimap();
+  $("pad").style.display=$("panel").style.display==="block"?"none":"grid";
   const late=S.starve-DAY*7;
   $("warn").style.display=!S.dead&&late>=0&&late%600<60?"block":"none";
 }
 function menu(note){
   const m=$("menu");m.style.display="flex";
-  m.innerHTML=`<h1>Kingdom of Ants</h1><div>${note||"Choose your ant"}</div>`+(read(KEY)?`<button data-k="continue">Continue colony</button>`:"")+
+  m.innerHTML=`<h1>Kingdom of Ants</h1><small>version 0.2.2</small><div>${note||"Choose your ant"}</div>`+(read(KEY)?`<button data-k="continue">Continue colony</button>`:"")+
     Object.entries(SP).map(([k,v])=>`<button data-k="${k}">${v.n}<br><small>${v.d}</small></button>`).join("");
 }
 $("menu").onclick=e=>{
@@ -371,4 +397,3 @@ function loop(now){
 menu();requestAnimationFrame(loop);
 </script>
 </body>
-</html>
